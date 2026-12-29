@@ -95,6 +95,8 @@ let hitScanner = null;
 let hiddenSource = null;
 let wasHidden = false;
 let hideScoreAcc = 0;
+let lastScoreBreakdown = null;
+let lastLoseReason = '';
 let lastTime = 0;
 
 function startCar(carNumber) {
@@ -111,6 +113,8 @@ function startCar(carNumber) {
   hiddenSource = null;
   wasHidden = false;
   hideScoreAcc = 0;
+  lastScoreBreakdown = null;
+  lastLoseReason = '';
 }
 
 function resetGame(nextCar = false) {
@@ -279,18 +283,38 @@ function drawTutorialBar() {
   ctx.textBaseline = 'alphabetic';
 }
 
-function drawEndOverlay(title, color, subtitle) {
-  ctx.fillStyle = 'rgba(12, 14, 20, 0.72)';
+function drawEndOverlay(title, color, subtitle, lines = []) {
+  ctx.fillStyle = 'rgba(10, 14, 22, 0.84)';
   ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 
-  ctx.fillStyle = color;
-  ctx.font = 'bold 28px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(title, VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT / 2 - 6);
+  const centerY = lines.length > 0 ? VIRTUAL_HEIGHT / 2 - 42 : VIRTUAL_HEIGHT / 2 - 6;
 
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '12px monospace';
-  ctx.fillText(subtitle, VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT / 2 + 18);
+  ctx.fillStyle = color;
+  ctx.font = 'bold 26px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, VIRTUAL_WIDTH / 2, centerY);
+
+  if (lines.length > 0) {
+    let y = centerY + 26;
+    ctx.font = '10px monospace';
+    for (const [label, value, valColor] of lines) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(label, VIRTUAL_WIDTH / 2 - 8, y);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = valColor || '#f8fafc';
+      ctx.fillText(value, VIRTUAL_WIDTH / 2 + 8, y);
+      y += 16;
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '10px monospace';
+    ctx.fillText(subtitle, VIRTUAL_WIDTH / 2, y + 14);
+  } else {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '11px monospace';
+    ctx.fillText(subtitle, VIRTUAL_WIDTH / 2, centerY + 24);
+  }
 }
 
 function update(dt) {
@@ -299,6 +323,7 @@ function update(dt) {
   hud.timeLeft -= dt;
   if (hud.timeLeft <= 0) {
     hud.timeLeft = 0;
+    lastLoseReason = 'TIME EXPIRED';
     gameState = 'timeout';
     return;
   }
@@ -329,8 +354,16 @@ function update(dt) {
   wasHidden = Boolean(hiddenSource);
 
   if (rectsOverlap(playerBox, EXIT_ZONE)) {
-    const timeBonus = Math.round(hud.timeLeft * 5);
-    hud.score += 100 + timeBonus;
+    const base = 100;
+    const timeBonus =
+      hud.carNumber >= 2 && hud.carNumber <= 4
+        ? Math.round(hud.timeLeft * 5)
+        : 0;
+    const unspottedBonus = 50;
+    const carTotal = base + timeBonus + unspottedBonus;
+    hud.score += carTotal;
+    lastScoreBreakdown = { base, timeBonus, unspottedBonus, carTotal };
+
     if (hud.carNumber < TOTAL_CARS) {
       unlockedCar = saveUnlockedCar(hud.carNumber + 1, TOTAL_CARS);
       gameState = 'win';
@@ -343,6 +376,7 @@ function update(dt) {
   if (!hiddenSource) {
     const hitZone = isPlayerCaught(playerBox, hud.carNumber);
     if (hitZone) {
+      lastLoseReason = 'DETECTION ZONE';
       gameState = 'caught';
       triggeredZone = hitZone;
       return;
@@ -350,6 +384,7 @@ function update(dt) {
 
     const spotGuard = isPlayerSeenByGuard(playerBox, guards, getVisionObstacles());
     if (spotGuard) {
+      lastLoseReason = 'SPOTTED BY GUARD';
       gameState = 'caught';
       caughtGuard = spotGuard;
       return;
@@ -357,6 +392,7 @@ function update(dt) {
 
     const scanned = isPlayerScanned(playerBox, scanners);
     if (scanned) {
+      lastLoseReason = 'SCANNER BEAM';
       gameState = 'caught';
       hitScanner = scanned;
     }
@@ -402,21 +438,44 @@ function render() {
     drawInstructions(ctx, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
   } else if (gameState === 'paused') {
     drawEndOverlay('PAUSED', '#facc15', 'P/Esc: Resume  •  R: Restart  •  M: Menu');
-  } else if (gameState === 'timeout') {
-    drawEndOverlay("TIME'S UP!", '#ff5a5a', 'R/Enter: Restart  •  M: Menu');
-  } else if (gameState === 'caught') {
-    drawEndOverlay('CAUGHT!', '#ff5a5a', 'R/Enter: Restart  •  M: Menu');
-  } else if (gameState === 'win') {
+  } else if (gameState === 'timeout' || gameState === 'caught') {
     drawEndOverlay(
-      `CAR ${hud.carNumber} CLEARED!`,
+      'GAME OVER',
+      '#ff5a5a',
+      'R/Enter: Retry  •  M: Menu',
+      [
+        ['CAUSE', lastLoseReason || (gameState === 'timeout' ? 'TIME EXPIRED' : 'SPOTTED'), '#fca5a5'],
+        ['CAR', `${hud.carNumber} / ${TOTAL_CARS}`],
+        ['SCORE', `${hud.score}`],
+      ]
+    );
+  } else if (gameState === 'win') {
+    const b = lastScoreBreakdown || { base: 100, timeBonus: 0, unspottedBonus: 50, carTotal: 150 };
+    const lines = [
+      ['BASE', `+${b.base}`],
+      ['TIME BONUS', b.timeBonus > 0 ? `+${b.timeBonus}` : 'N/A (L2-L4)', b.timeBonus > 0 ? '#86efac' : '#64748b'],
+      ['UNSPOTTED', `+${b.unspottedBonus}`, '#7de8c8'],
+      ['TOTAL SCORE', `${hud.score}`, '#facc15'],
+    ];
+    drawEndOverlay(
+      `CAR ${hud.carNumber} COMPLETE!`,
       '#4ade80',
-      `Enter/Click: Car ${hud.carNumber + 1}  •  M: Menu`
+      `Enter/Click: Car ${hud.carNumber + 1}  •  M: Menu`,
+      lines
     );
   } else if (gameState === 'victory') {
+    const b = lastScoreBreakdown || { base: 100, timeBonus: 0, unspottedBonus: 50, carTotal: 150 };
+    const lines = [
+      ['BASE', `+${b.base}`],
+      ['TIME BONUS', b.timeBonus > 0 ? `+${b.timeBonus}` : 'N/A (L2-L4)', b.timeBonus > 0 ? '#86efac' : '#64748b'],
+      ['UNSPOTTED', `+${b.unspottedBonus}`, '#7de8c8'],
+      ['FINAL SCORE', `${hud.score}`, '#facc15'],
+    ];
     drawEndOverlay(
-      'YOU ESCAPED!',
+      'FINAL VICTORY!',
       '#4ade80',
-      `Final Score: ${hud.score}  •  Enter: Replay  •  M: Menu`
+      'Enter/Click: Play Again  •  M: Menu',
+      lines
     );
   }
 }
