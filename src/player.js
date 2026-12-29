@@ -51,7 +51,7 @@ export function createPlayer() {
   };
 }
 
-function getHitbox(player, x = player.x, y = player.y) {
+export function getHitbox(player, x = player.x, y = player.y) {
   return {
     x: x - player.hitbox.width / 2,
     y: y + player.hitbox.offsetY - player.hitbox.height / 2,

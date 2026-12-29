@@ -4,7 +4,12 @@ import {
   updateCarriage,
   drawCarriage,
 } from './carriage.js';
-import { createPlayer, updatePlayer, drawPlayer } from './player.js';
+import { createPlayer, updatePlayer, drawPlayer, getHitbox } from './player.js';
+import {
+  updateDetection,
+  isPlayerCaught,
+  drawDetectionZones,
+} from './detection.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -18,7 +23,6 @@ function resizeCanvas() {
   const scaleY = window.innerHeight / VIRTUAL_HEIGHT;
   const scale = Math.min(scaleX, scaleY);
 
-  // Keep slight margin around the viewport
   const fitScale = scale * 0.96;
   canvas.style.width = `${Math.floor(VIRTUAL_WIDTH * fitScale)}px`;
   canvas.style.height = `${Math.floor(VIRTUAL_HEIGHT * fitScale)}px`;
@@ -27,12 +31,41 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
-const player = createPlayer();
+let player = createPlayer();
+let gameState = 'playing'; // 'playing' | 'caught'
+let triggeredZone = null;
 let lastTime = 0;
 
+function resetGame() {
+  player = createPlayer();
+  gameState = 'playing';
+  triggeredZone = null;
+}
+
+window.addEventListener('keydown', (e) => {
+  if (gameState === 'caught' && (e.code === 'KeyR' || e.code === 'Enter')) {
+    resetGame();
+  }
+});
+
+canvas.addEventListener('click', () => {
+  if (gameState === 'caught') {
+    resetGame();
+  }
+});
+
 function update(dt) {
-  updateCarriage(dt);
-  updatePlayer(player, dt);
+  if (gameState === 'playing') {
+    updateCarriage(dt);
+    updateDetection(dt);
+    updatePlayer(player, dt);
+
+    const hit = isPlayerCaught(getHitbox(player));
+    if (hit) {
+      gameState = 'caught';
+      triggeredZone = hit;
+    }
+  }
 }
 
 function render() {
@@ -51,7 +84,26 @@ function render() {
   }
 
   drawCarriage(ctx);
+  drawDetectionZones(ctx, triggeredZone);
   drawPlayer(ctx, player);
+
+  if (gameState === 'caught') {
+    ctx.fillStyle = 'rgba(15, 10, 14, 0.72)';
+    ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+
+    ctx.fillStyle = '#ff5a5a';
+    ctx.font = 'bold 28px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('CAUGHT!', VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT / 2 - 6);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '12px monospace';
+    ctx.fillText(
+      'Press R / Enter or click to retry',
+      VIRTUAL_WIDTH / 2,
+      VIRTUAL_HEIGHT / 2 + 18
+    );
+  }
 }
 
 function gameLoop(timestamp) {
