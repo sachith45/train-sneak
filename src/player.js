@@ -69,7 +69,7 @@ function rectsOverlap(a, b) {
   );
 }
 
-function collidesWithCarriage(player, nextX, nextY) {
+function collidesWithCarriage(player, nextX, nextY, extraBlockers = []) {
   const box = getHitbox(player, nextX, nextY);
 
   // Walls (interior floor bounds)
@@ -94,10 +94,17 @@ function collidesWithCarriage(player, nextX, nextY) {
     }
   }
 
+  // Moving blockers (e.g., luggage carts)
+  for (const blocker of extraBlockers) {
+    if (rectsOverlap(box, blocker)) {
+      return true;
+    }
+  }
+
   return false;
 }
 
-export function updatePlayer(player, dt) {
+export function updatePlayer(player, dt, extraBlockers = []) {
   let dx = 0;
   let dy = 0;
 
@@ -115,11 +122,11 @@ export function updatePlayer(player, dt) {
     const moveX = dx * player.speed * dt;
     const moveY = dy * player.speed * dt;
 
-    // Resolve X and Y separately so the player slides smoothly along walls and seats
-    if (!collidesWithCarriage(player, player.x + moveX, player.y)) {
+    // Resolve X and Y separately so the player slides smoothly along walls, seats, and carts
+    if (!collidesWithCarriage(player, player.x + moveX, player.y, extraBlockers)) {
       player.x += moveX;
     }
-    if (!collidesWithCarriage(player, player.x, player.y + moveY)) {
+    if (!collidesWithCarriage(player, player.x, player.y + moveY, extraBlockers)) {
       player.y += moveY;
     }
 

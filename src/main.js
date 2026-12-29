@@ -9,6 +9,7 @@ import { createPlayer, updatePlayer, drawPlayer, getHitbox } from './player.js';
 import { isPlayerCaught, drawDetectionZones } from './detection.js';
 import { isPlayerHidden, drawSeatShadows, drawLockers } from './hiding.js';
 import { createHudState, drawHud } from './hud.js';
+import { createCartsForCar, updateCarts, drawCarts } from './blockers.js';
 
 const TOTAL_CARS = 2;
 
@@ -51,6 +52,7 @@ function rectsOverlap(a, b) {
 
 let player = createPlayer();
 let hud = createHudState();
+let carts = createCartsForCar(hud.carNumber);
 let gameState = 'playing'; // 'playing' | 'paused' | 'caught' | 'win' | 'victory'
 let triggeredZone = null;
 let hiddenSource = null;
@@ -64,6 +66,7 @@ function resetGame(nextCar = false) {
     hud.score = 0;
     hud.carNumber = 1;
   }
+  carts = createCartsForCar(hud.carNumber);
   hud.elapsed = 0;
   gameState = 'playing';
   triggeredZone = null;
@@ -158,7 +161,8 @@ function update(dt) {
 
   hud.elapsed += dt;
   updateCarriage(dt);
-  updatePlayer(player, dt);
+  updateCarts(carts, dt);
+  updatePlayer(player, dt, carts);
 
   const playerBox = getHitbox(player);
   hiddenSource = isPlayerHidden(playerBox);
@@ -198,6 +202,7 @@ function render() {
   drawSeatShadows(ctx);
   drawExitZone();
   drawDetectionZones(ctx, hud.carNumber, triggeredZone);
+  drawCarts(ctx, carts);
   drawPlayer(ctx, player, Boolean(hiddenSource));
   drawLockers(ctx);
 
