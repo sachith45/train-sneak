@@ -29,6 +29,16 @@ import {
   isPlayerScanned,
   drawScanners,
 } from './scanners.js';
+import {
+  MENU_ITEMS,
+  loadUnlockedCar,
+  saveUnlockedCar,
+  drawMainMenu,
+  drawLevelSelect,
+  drawInstructions,
+  getMenuButtonAt,
+  getLevelBoxAt,
+} from './menu.js';
 
 const TOTAL_CARS = 5;
 
@@ -69,12 +79,16 @@ function rectsOverlap(a, b) {
   );
 }
 
+let unlockedCar = loadUnlockedCar(TOTAL_CARS);
+let menuIndex = 0;
+let levelSelectCar = 1;
 let player = createPlayer();
 let hud = createHudState();
 let carts = createCartsForCar(hud.carNumber);
 let guards = createGuardsForCar(hud.carNumber);
 let scanners = createScannersForCar(hud.carNumber);
-let gameState = 'playing'; // 'playing' | 'paused' | 'caught' | 'timeout' | 'win' | 'victory'
+// 'menu' | 'levels' | 'instructions' | 'playing' | 'paused' | 'caught' | 'timeout' | 'win' | 'victory'
+let gameState = 'menu';
 let triggeredZone = null;
 let caughtGuard = null;
 let hitScanner = null;
@@ -83,14 +97,9 @@ let wasHidden = false;
 let hideScoreAcc = 0;
 let lastTime = 0;
 
-function resetGame(nextCar = false) {
+function startCar(carNumber) {
   player = createPlayer();
-  if (nextCar && hud.carNumber < TOTAL_CARS) {
-    hud.carNumber += 1;
-  } else {
-    hud.score = 0;
-    hud.carNumber = 1;
-  }
+  hud.carNumber = Math.max(1, Math.min(carNumber, TOTAL_CARS));
   carts = createCartsForCar(hud.carNumber);
   guards = createGuardsForCar(hud.carNumber);
   scanners = createScannersForCar(hud.carNumber);
@@ -104,6 +113,15 @@ function resetGame(nextCar = false) {
   hideScoreAcc = 0;
 }
 
+function resetGame(nextCar = false) {
+  if (nextCar && hud.carNumber < TOTAL_CARS) {
+    startCar(hud.carNumber + 1);
+  } else {
+    hud.score = 0;
+    startCar(nextCar ? 1 : hud.carNumber);
+  }
+}
+
 function isEndState() {
   return (
     gameState === 'caught' ||
@@ -113,7 +131,64 @@ function isEndState() {
   );
 }
 
+function getCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) / rect.width) * VIRTUAL_WIDTH,
+    y: ((e.clientY - rect.top) / rect.height) * VIRTUAL_HEIGHT,
+  };
+}
+
+function activateMenuItem(index) {
+  if (index === 0) {
+    hud.score = 0;
+    startCar(1);
+  } else if (index === 1) {
+    levelSelectCar = unlockedCar;
+    gameState = 'levels';
+  } else if (index === 2) {
+    gameState = 'instructions';
+  }
+}
+
 window.addEventListener('keydown', (e) => {
+  if (gameState === 'menu') {
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      menuIndex = (menuIndex - 1 + MENU_ITEMS.length) % MENU_ITEMS.length;
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      menuIndex = (menuIndex + 1) % MENU_ITEMS.length;
+    } else if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      activateMenuItem(menuIndex);
+    }
+    return;
+  }
+
+  if (gameState === 'levels') {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      levelSelectCar = Math.max(1, levelSelectCar - 1);
+    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      levelSelectCar = Math.min(TOTAL_CARS, levelSelectCar + 1);
+    } else if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      if (levelSelectCar <= unlockedCar) {
+        hud.score = 0;
+        startCar(levelSelectCar);
+      }
+    } else if (e.code === 'Escape') {
+      gameState = 'menu';
+    }
+    return;
+  }
+
+  if (gameState === 'instructions') {
+    if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      gameState = 'menu';
+    }
+    return;
+  }
+
   // Toggle pause with P or Escape
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (gameState === 'playing') {
@@ -121,6 +196,11 @@ window.addEventListener('keydown', (e) => {
     } else if (gameState === 'paused') {
       gameState = 'playing';
     }
+    return;
+  }
+
+  if (e.code === 'KeyM' && (gameState === 'paused' || isEndState())) {
+    gameState = 'menu';
     return;
   }
 
@@ -133,8 +213,24 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-canvas.addEventListener('click', () => {
-  if (isEndState()) {
+canvas.addEventListener('click', (e) => {
+  const pos = getCanvasPos(e);
+
+  if (gameState === 'menu') {
+    const idx = getMenuButtonAt(pos.x, pos.y, VIRTUAL_WIDTH);
+    if (idx !== -1) {
+      menuIndex = idx;
+      activateMenuItem(idx);
+    }
+  } else if (gameState === 'levels') {
+    const car = getLevelBoxAt(pos.x, pos.y, VIRTUAL_WIDTH, TOTAL_CARS);
+    if (car !== -1 && car <= unlockedCar) {
+      hud.score = 0;
+      startCar(car);
+    }
+  } else if (gameState === 'instructions') {
+    gameState = 'menu';
+  } else if (isEndState()) {
     resetGame(gameState === 'win');
   }
 });
@@ -235,7 +331,12 @@ function update(dt) {
   if (rectsOverlap(playerBox, EXIT_ZONE)) {
     const timeBonus = Math.round(hud.timeLeft * 5);
     hud.score += 100 + timeBonus;
-    gameState = hud.carNumber >= TOTAL_CARS ? 'victory' : 'win';
+    if (hud.carNumber < TOTAL_CARS) {
+      unlockedCar = saveUnlockedCar(hud.carNumber + 1, TOTAL_CARS);
+      gameState = 'win';
+    } else {
+      gameState = 'victory';
+    }
     return;
   }
 
@@ -293,20 +394,30 @@ function render() {
   drawHud(ctx, hud, VIRTUAL_WIDTH, Boolean(hiddenSource) && gameState === 'playing');
   drawTutorialBar();
 
-  if (gameState === 'paused') {
-    drawEndOverlay('PAUSED', '#facc15', 'Press P / Esc to resume  •  R to restart');
+  if (gameState === 'menu') {
+    drawMainMenu(ctx, VIRTUAL_WIDTH, VIRTUAL_HEIGHT, menuIndex, unlockedCar, TOTAL_CARS);
+  } else if (gameState === 'levels') {
+    drawLevelSelect(ctx, VIRTUAL_WIDTH, VIRTUAL_HEIGHT, levelSelectCar, unlockedCar, TOTAL_CARS);
+  } else if (gameState === 'instructions') {
+    drawInstructions(ctx, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+  } else if (gameState === 'paused') {
+    drawEndOverlay('PAUSED', '#facc15', 'P/Esc: Resume  •  R: Restart  •  M: Menu');
   } else if (gameState === 'timeout') {
-    drawEndOverlay("TIME'S UP!", '#ff5a5a', 'Press R / Enter / Space or click to restart');
+    drawEndOverlay("TIME'S UP!", '#ff5a5a', 'R/Enter: Restart  •  M: Menu');
   } else if (gameState === 'caught') {
-    drawEndOverlay('CAUGHT!', '#ff5a5a', 'Press R / Enter / Space or click to restart');
+    drawEndOverlay('CAUGHT!', '#ff5a5a', 'R/Enter: Restart  •  M: Menu');
   } else if (gameState === 'win') {
     drawEndOverlay(
       `CAR ${hud.carNumber} CLEARED!`,
       '#4ade80',
-      `Press Enter / Space or click for Car ${hud.carNumber + 1}`
+      `Enter/Click: Car ${hud.carNumber + 1}  •  M: Menu`
     );
   } else if (gameState === 'victory') {
-    drawEndOverlay('YOU ESCAPED!', '#4ade80', `Final Score: ${hud.score}  •  Press R / Enter to play again`);
+    drawEndOverlay(
+      'YOU ESCAPED!',
+      '#4ade80',
+      `Final Score: ${hud.score}  •  Enter: Replay  •  M: Menu`
+    );
   }
 }
 
