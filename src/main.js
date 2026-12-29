@@ -1,6 +1,7 @@
 import {
   VIRTUAL_WIDTH,
   VIRTUAL_HEIGHT,
+  CARRIAGE,
   updateCarriage,
   drawCarriage,
 } from './carriage.js';
@@ -37,10 +38,28 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
+// Exit goal zone right in front of the right vestibule door
+const EXIT_ZONE = {
+  x: CARRIAGE.x + CARRIAGE.width - CARRIAGE.wallThickness - 14,
+  y: Math.round(CARRIAGE.y + CARRIAGE.height / 2 - 20),
+  w: 14,
+  h: 40,
+};
+
+function rectsOverlap(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
 let player = createPlayer();
-let gameState = 'playing'; // 'playing' | 'caught'
+let gameState = 'playing'; // 'playing' | 'caught' | 'win'
 let triggeredZone = null;
 let hiddenSource = null;
+let uiTime = 0;
 let lastTime = 0;
 
 function resetGame() {
@@ -51,18 +70,61 @@ function resetGame() {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (gameState === 'caught' && (e.code === 'KeyR' || e.code === 'Enter')) {
+  // Instant restart anytime with R, or on win/lose with Enter/Space
+  if (e.code === 'KeyR') {
+    resetGame();
+  } else if (
+    (gameState === 'caught' || gameState === 'win') &&
+    (e.code === 'Enter' || e.code === 'Space')
+  ) {
+    e.preventDefault();
     resetGame();
   }
 });
 
 canvas.addEventListener('click', () => {
-  if (gameState === 'caught') {
+  if (gameState === 'caught' || gameState === 'win') {
     resetGame();
   }
 });
 
+function drawExitZone() {
+  const pulse = 0.5 + 0.5 * Math.sin(uiTime * 4.5);
+  ctx.fillStyle = `rgba(74, 222, 128, ${0.22 + pulse * 0.14})`;
+  ctx.fillRect(EXIT_ZONE.x, EXIT_ZONE.y, EXIT_ZONE.w, EXIT_ZONE.h);
+
+  ctx.strokeStyle = `rgba(110, 231, 183, ${0.7 + pulse * 0.25})`;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(
+    EXIT_ZONE.x + 0.5,
+    EXIT_ZONE.y + 0.5,
+    EXIT_ZONE.w - 1,
+    EXIT_ZONE.h - 1
+  );
+
+  ctx.fillStyle = '#86efac';
+  ctx.font = 'bold 8px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('EXIT', EXIT_ZONE.x + EXIT_ZONE.w / 2, EXIT_ZONE.y - 4);
+}
+
+function drawEndOverlay(title, color, subtitle) {
+  ctx.fillStyle = 'rgba(12, 14, 20, 0.72)';
+  ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+
+  ctx.fillStyle = color;
+  ctx.font = 'bold 28px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT / 2 - 6);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '12px monospace';
+  ctx.fillText(subtitle, VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT / 2 + 18);
+}
+
 function update(dt) {
+  uiTime += dt;
+
   if (gameState === 'playing') {
     updateCarriage(dt);
     updateDetection(dt);
@@ -70,6 +132,11 @@ function update(dt) {
 
     const playerBox = getHitbox(player);
     hiddenSource = isPlayerHidden(playerBox);
+
+    if (rectsOverlap(playerBox, EXIT_ZONE)) {
+      gameState = 'win';
+      return;
+    }
 
     if (!hiddenSource) {
       const hit = isPlayerCaught(playerBox);
@@ -98,6 +165,7 @@ function render() {
 
   drawCarriage(ctx);
   drawSeatShadows(ctx);
+  drawExitZone();
   drawDetectionZones(ctx, triggeredZone);
   drawPlayer(ctx, player, Boolean(hiddenSource));
   drawLockers(ctx);
@@ -107,21 +175,9 @@ function render() {
   }
 
   if (gameState === 'caught') {
-    ctx.fillStyle = 'rgba(15, 10, 14, 0.72)';
-    ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
-
-    ctx.fillStyle = '#ff5a5a';
-    ctx.font = 'bold 28px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('CAUGHT!', VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT / 2 - 6);
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '12px monospace';
-    ctx.fillText(
-      'Press R / Enter or click to retry',
-      VIRTUAL_WIDTH / 2,
-      VIRTUAL_HEIGHT / 2 + 18
-    );
+    drawEndOverlay('CAUGHT!', '#ff5a5a', 'Press R / Enter / Space or click to restart');
+  } else if (gameState === 'win') {
+    drawEndOverlay('ESCAPED!', '#4ade80', 'Press R / Enter / Space or click to play again');
   }
 }
 
