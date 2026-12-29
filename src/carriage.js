@@ -172,21 +172,36 @@ function drawSingleWindow(ctx, wx, wy, ww, wh) {
   ctx.fillRect(wx - 1, wy + wh + 1, ww + 2, 1);
 }
 
-function drawSeats(ctx, fx, fy, fw, fh) {
+function getSeatsLayout() {
+  const fx = CARRIAGE.x + CARRIAGE.wallThickness;
+  const fy = CARRIAGE.y + CARRIAGE.wallThickness;
+  const fw = CARRIAGE.width - CARRIAGE.wallThickness * 2;
+  const fh = CARRIAGE.height - CARRIAGE.wallThickness * 2;
+
   const seatW = 24;
   const seatH = 32;
   const bayWidth = 64;
   const startX = fx + 24;
+  const seats = [];
 
-  // Top & bottom seat rows along the carriage
   for (let bx = startX; bx < fx + fw - 44; bx += bayWidth) {
     // Facing pair on top side
-    drawSeat(ctx, bx, fy + 6, seatW, seatH, 'right');
-    drawSeat(ctx, bx + seatW + 10, fy + 6, seatW, seatH, 'left');
+    seats.push({ x: bx, y: fy + 6, w: seatW, h: seatH, facing: 'right' });
+    seats.push({ x: bx + seatW + 10, y: fy + 6, w: seatW, h: seatH, facing: 'left' });
 
     // Facing pair on bottom side
-    drawSeat(ctx, bx, fy + fh - seatH - 6, seatW, seatH, 'right');
-    drawSeat(ctx, bx + seatW + 10, fy + fh - seatH - 6, seatW, seatH, 'left');
+    seats.push({ x: bx, y: fy + fh - seatH - 6, w: seatW, h: seatH, facing: 'right' });
+    seats.push({ x: bx + seatW + 10, y: fy + fh - seatH - 6, w: seatW, h: seatH, facing: 'left' });
+  }
+
+  return seats;
+}
+
+export const SEAT_RECTS = getSeatsLayout();
+
+function drawSeats(ctx) {
+  for (const s of SEAT_RECTS) {
+    drawSeat(ctx, s.x, s.y, s.w, s.h, s.facing);
   }
 }
 

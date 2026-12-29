@@ -1,4 +1,4 @@
-import { CARRIAGE } from './carriage.js';
+import { CARRIAGE, SEAT_RECTS } from './carriage.js';
 
 const keys = new Set();
 
@@ -37,12 +37,64 @@ export function createPlayer() {
     y: CARRIAGE.aisleY + CARRIAGE.aisleHeight / 2,
     width: 12,
     height: 16,
+    // Compact lower-body hitbox (centered horizontally, anchored near feet)
+    hitbox: {
+      width: 8,
+      height: 6,
+      offsetY: 5,
+    },
     speed: 78,
     facing: 'right', // 'down' | 'up' | 'left' | 'right'
     state: 'idle',   // 'idle' | 'walk'
     animTimer: 0,
     frame: 0,
   };
+}
+
+function getHitbox(player, x = player.x, y = player.y) {
+  return {
+    x: x - player.hitbox.width / 2,
+    y: y + player.hitbox.offsetY - player.hitbox.height / 2,
+    w: player.hitbox.width,
+    h: player.hitbox.height,
+  };
+}
+
+function rectsOverlap(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
+function collidesWithCarriage(player, nextX, nextY) {
+  const box = getHitbox(player, nextX, nextY);
+
+  // Walls (interior floor bounds)
+  const floorLeft = CARRIAGE.x + CARRIAGE.wallThickness;
+  const floorRight = CARRIAGE.x + CARRIAGE.width - CARRIAGE.wallThickness;
+  const floorTop = CARRIAGE.y + CARRIAGE.wallThickness;
+  const floorBottom = CARRIAGE.y + CARRIAGE.height - CARRIAGE.wallThickness;
+
+  if (
+    box.x < floorLeft ||
+    box.x + box.w > floorRight ||
+    box.y < floorTop ||
+    box.y + box.h > floorBottom
+  ) {
+    return true;
+  }
+
+  // Seats
+  for (const seat of SEAT_RECTS) {
+    if (rectsOverlap(box, seat)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 export function updatePlayer(player, dt) {
@@ -60,8 +112,16 @@ export function updatePlayer(player, dt) {
     dx /= length;
     dy /= length;
 
-    player.x += dx * player.speed * dt;
-    player.y += dy * player.speed * dt;
+    const moveX = dx * player.speed * dt;
+    const moveY = dy * player.speed * dt;
+
+    // Resolve X and Y separately so the player slides smoothly along walls and seats
+    if (!collidesWithCarriage(player, player.x + moveX, player.y)) {
+      player.x += moveX;
+    }
+    if (!collidesWithCarriage(player, player.x, player.y + moveY)) {
+      player.y += moveY;
+    }
 
     // Determine facing direction (prefer horizontal when moving diagonally)
     if (dx < 0) player.facing = 'left';
@@ -94,11 +154,13 @@ export function updatePlayer(player, dt) {
     }
   }
 
-  // Clamp inside the carriage interior floor
-  const minX = CARRIAGE.x + CARRIAGE.wallThickness + player.width / 2;
-  const maxX = CARRIAGE.x + CARRIAGE.width - CARRIAGE.wallThickness - player.width / 2;
-  const minY = CARRIAGE.y + CARRIAGE.wallThickness + player.height / 2;
-  const maxY = CARRIAGE.y + CARRIAGE.height - CARRIAGE.wallThickness - player.height / 2;
+  // Clamp strictly within floor bounds as a safety net
+  const minX = CARRIAGE.x + CARRIAGE.wallThickness + player.hitbox.width / 2;
+  const maxX = CARRIAGE.x + CARRIAGE.width - CARRIAGE.wallThickness - player.hitbox.width / 2;
+  const minY =
+    CARRIAGE.y + CARRIAGE.wallThickness + player.hitbox.height / 2 - player.hitbox.offsetY;
+  const maxY =
+    CARRIAGE.y + CARRIAGE.height - CARRIAGE.wallThickness - player.hitbox.height / 2 - player.hitbox.offsetY;
 
   player.x = Math.max(minX, Math.min(maxX, player.x));
   player.y = Math.max(minY, Math.min(maxY, player.y));
