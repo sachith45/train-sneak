@@ -10,6 +10,12 @@ import {
   isPlayerCaught,
   drawDetectionZones,
 } from './detection.js';
+import {
+  isPlayerHidden,
+  drawSeatShadows,
+  drawLockers,
+  drawHiddenBadge,
+} from './hiding.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -34,12 +40,14 @@ resizeCanvas();
 let player = createPlayer();
 let gameState = 'playing'; // 'playing' | 'caught'
 let triggeredZone = null;
+let hiddenSource = null;
 let lastTime = 0;
 
 function resetGame() {
   player = createPlayer();
   gameState = 'playing';
   triggeredZone = null;
+  hiddenSource = null;
 }
 
 window.addEventListener('keydown', (e) => {
@@ -60,10 +68,15 @@ function update(dt) {
     updateDetection(dt);
     updatePlayer(player, dt);
 
-    const hit = isPlayerCaught(getHitbox(player));
-    if (hit) {
-      gameState = 'caught';
-      triggeredZone = hit;
+    const playerBox = getHitbox(player);
+    hiddenSource = isPlayerHidden(playerBox);
+
+    if (!hiddenSource) {
+      const hit = isPlayerCaught(playerBox);
+      if (hit) {
+        gameState = 'caught';
+        triggeredZone = hit;
+      }
     }
   }
 }
@@ -84,8 +97,14 @@ function render() {
   }
 
   drawCarriage(ctx);
+  drawSeatShadows(ctx);
   drawDetectionZones(ctx, triggeredZone);
-  drawPlayer(ctx, player);
+  drawPlayer(ctx, player, Boolean(hiddenSource));
+  drawLockers(ctx);
+
+  if (hiddenSource && gameState === 'playing') {
+    drawHiddenBadge(ctx, VIRTUAL_WIDTH);
+  }
 
   if (gameState === 'caught') {
     ctx.fillStyle = 'rgba(15, 10, 14, 0.72)';

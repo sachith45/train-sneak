@@ -166,15 +166,20 @@ export function updatePlayer(player, dt) {
   player.y = Math.max(minY, Math.min(maxY, player.y));
 }
 
-export function drawPlayer(ctx, player) {
+export function drawPlayer(ctx, player, hidden = false) {
   const px = Math.round(player.x - player.width / 2);
   const py = Math.round(player.y - player.height / 2);
 
   // Ground shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+  ctx.fillStyle = hidden ? 'rgba(0, 0, 0, 0.25)' : 'rgba(0, 0, 0, 0.4)';
   ctx.fillRect(px + 1, py + player.height - 2, player.width - 2, 3);
 
+  ctx.save();
+  if (hidden) {
+    ctx.globalAlpha = 0.55;
+  }
   drawPlayerSprite(ctx, px, py, player.facing, player.state, player.frame);
+  ctx.restore();
 }
 
 const PALETTE = {
