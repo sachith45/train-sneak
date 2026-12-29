@@ -3,6 +3,7 @@ import {
   VIRTUAL_HEIGHT,
   CARRIAGE,
   SEAT_RECTS,
+  getThemeForCar,
   updateCarriage,
   drawCarriage,
 } from './carriage.js';
@@ -399,16 +400,51 @@ function update(dt) {
   }
 }
 
+function drawLightEffects(theme) {
+  // Subtle overhead carriage lamp pools down the central aisle
+  const lampCount = 4;
+  const startX = CARRIAGE.x + 86;
+  const stepX = 104;
+  const cy = CARRIAGE.aisleY + CARRIAGE.aisleHeight / 2;
+
+  for (let i = 0; i < lampCount; i++) {
+    const cx = startX + i * stepX;
+    const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 52);
+    grad.addColorStop(0, theme.lampGlow);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - 52, cy - 52, 104, 104);
+  }
+
+  // Red alarm detection light radiating around the player when caught
+  if (gameState === 'caught') {
+    const grad = ctx.createRadialGradient(
+      player.x,
+      player.y,
+      6,
+      player.x,
+      player.y,
+      78
+    );
+    grad.addColorStop(0, 'rgba(255, 60, 60, 0.45)');
+    grad.addColorStop(1, 'rgba(255, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+  }
+}
+
 function render() {
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 
+  const theme = getThemeForCar(hud.carNumber);
+
   // Exterior backdrop behind the carriage
-  ctx.fillStyle = '#131822';
+  ctx.fillStyle = theme.backdrop;
   ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 
   // Subtle passing track sleepers outside carriage
-  ctx.fillStyle = '#1c2331';
+  ctx.fillStyle = theme.sleeper;
   for (let i = 0; i < VIRTUAL_WIDTH; i += 24) {
     ctx.fillRect(i, 24, 10, 6);
     ctx.fillRect(i, VIRTUAL_HEIGHT - 30, 10, 6);
@@ -416,7 +452,7 @@ function render() {
 
   const obstacles = getVisionObstacles();
 
-  drawCarriage(ctx);
+  drawCarriage(ctx, hud.carNumber);
   drawSeatShadows(ctx);
   drawExitZone();
   drawDetectionZones(ctx, hud.carNumber, triggeredZone);
@@ -426,6 +462,7 @@ function render() {
   drawPlayer(ctx, player, Boolean(hiddenSource));
   drawGuards(ctx, guards);
   drawLockers(ctx);
+  drawLightEffects(theme);
 
   drawHud(ctx, hud, VIRTUAL_WIDTH, Boolean(hiddenSource) && gameState === 'playing');
   drawTutorialBar();
