@@ -87,6 +87,40 @@ export const CART_CONFIGS = {
       ],
     },
   ],
+  5: [
+    {
+      w: 22,
+      h: 14,
+      speed: 58,
+      loop: false,
+      waypoints: [
+        { x: floorLeft + 36, y: CARRIAGE.aisleY + 2 },
+        { x: floorLeft + 168, y: CARRIAGE.aisleY + 2 },
+      ],
+    },
+    {
+      w: 20,
+      h: 14,
+      speed: 54,
+      loop: true,
+      waypoints: [
+        { x: floorLeft + 178, y: floorTop + 36 },
+        { x: floorLeft + 178, y: CARRIAGE.aisleY + 20 },
+        { x: floorLeft + 266, y: CARRIAGE.aisleY + 20 },
+        { x: floorLeft + 266, y: floorTop + 36 },
+      ],
+    },
+    {
+      w: 22,
+      h: 14,
+      speed: 60,
+      loop: false,
+      waypoints: [
+        { x: floorLeft + 368, y: CARRIAGE.aisleY + 12 },
+        { x: floorLeft + 276, y: CARRIAGE.aisleY + 12 },
+      ],
+    },
+  ],
 };
 
 export function createCartsForCar(carNumber) {

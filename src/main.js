@@ -30,7 +30,7 @@ import {
   drawScanners,
 } from './scanners.js';
 
-const TOTAL_CARS = 4;
+const TOTAL_CARS = 5;
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -79,6 +79,8 @@ let triggeredZone = null;
 let caughtGuard = null;
 let hitScanner = null;
 let hiddenSource = null;
+let wasHidden = false;
+let hideScoreAcc = 0;
 let lastTime = 0;
 
 function resetGame(nextCar = false) {
@@ -92,12 +94,14 @@ function resetGame(nextCar = false) {
   carts = createCartsForCar(hud.carNumber);
   guards = createGuardsForCar(hud.carNumber);
   scanners = createScannersForCar(hud.carNumber);
-  hud.timeLeft = CAR_TIME_LIMITS[hud.carNumber] || 45;
+  hud.timeLeft = CAR_TIME_LIMITS[hud.carNumber] || 75;
   gameState = 'playing';
   triggeredZone = null;
   caughtGuard = null;
   hitScanner = null;
   hiddenSource = null;
+  wasHidden = false;
+  hideScoreAcc = 0;
 }
 
 function isEndState() {
@@ -211,6 +215,22 @@ function update(dt) {
 
   const playerBox = getHitbox(player);
   hiddenSource = isPlayerHidden(playerBox);
+
+  // Reward stealthy play: entry bonus + steady score while hidden
+  if (hiddenSource) {
+    if (!wasHidden) {
+      hud.score += 10;
+    }
+    hideScoreAcc += dt * 5;
+    if (hideScoreAcc >= 1) {
+      const gained = Math.floor(hideScoreAcc);
+      hud.score += gained;
+      hideScoreAcc -= gained;
+    }
+  } else {
+    hideScoreAcc = 0;
+  }
+  wasHidden = Boolean(hiddenSource);
 
   if (rectsOverlap(playerBox, EXIT_ZONE)) {
     const timeBonus = Math.round(hud.timeLeft * 5);

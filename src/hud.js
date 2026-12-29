@@ -1,8 +1,9 @@
 export const CAR_TIME_LIMITS = {
-  1: 80,
-  2: 80,
-  3: 80,
-  4: 80,
+  1: 75,
+  2: 75,
+  3: 75,
+  4: 75,
+  5: 75,
 };
 
 export function createHudState() {

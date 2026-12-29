@@ -110,6 +110,43 @@ export const SCANNER_CONFIGS = {
       pauseDuration: 0.35,
     },
   ],
+  5: [
+    {
+      type: 'sweep',
+      x: floorLeft + 110,
+      y: floorTop + 2,
+      minAngle: Math.PI * 0.22,
+      maxAngle: Math.PI * 0.78,
+      range: 82,
+      spread: 0.23,
+      speed: 1.5,
+      pattern: 'loop',
+      pauseDuration: 0,
+    },
+    {
+      type: 'sweep',
+      x: floorLeft + 265,
+      y: floorTop + 2,
+      minAngle: Math.PI * 0.22,
+      maxAngle: Math.PI * 0.78,
+      range: 82,
+      spread: 0.23,
+      speed: 1.45,
+      pattern: 'ping-pong',
+      pauseDuration: 0,
+    },
+    {
+      type: 'slide',
+      w: 10,
+      h: floorBottom - floorTop - 8,
+      y: floorTop + 4,
+      minX: floorLeft + 155,
+      maxX: floorLeft + 345,
+      speed: 74,
+      pattern: 'pause-turn',
+      pauseDuration: 0.4,
+    },
+  ],
 };
 
 export function createScannersForCar(carNumber) {

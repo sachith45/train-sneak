@@ -88,6 +88,30 @@ export const GUARD_CONFIGS = {
       ],
     },
   ],
+  5: [
+    {
+      speed: 58,
+      visionRange: 78,
+      visionAngle: Math.PI / 2.7,
+      loop: false,
+      waypoints: [
+        { x: floorLeft + 62, y: CARRIAGE.aisleY + 8 },
+        { x: floorLeft + 230, y: CARRIAGE.aisleY + 8 },
+      ],
+    },
+    {
+      speed: 56,
+      visionRange: 76,
+      visionAngle: Math.PI / 2.7,
+      loop: true,
+      waypoints: [
+        { x: floorLeft + 238, y: floorTop + 34 },
+        { x: floorLeft + 365, y: floorTop + 34 },
+        { x: floorLeft + 365, y: CARRIAGE.aisleY + 24 },
+        { x: floorLeft + 238, y: CARRIAGE.aisleY + 24 },
+      ],
+    },
+  ],
 };
 
 export function createGuardsForCar(carNumber) {
