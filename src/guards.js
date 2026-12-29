@@ -92,12 +92,13 @@ export const GUARD_CONFIGS = {
 
 export function createGuardsForCar(carNumber) {
   const configs = GUARD_CONFIGS[carNumber] || GUARD_CONFIGS[1];
-  return configs.map((cfg) => ({
+  return configs.map((cfg, idx) => ({
     x: cfg.waypoints[0].x,
     y: cfg.waypoints[0].y,
     w: 12,
     h: 14,
     angle: 0,
+    baseSpeed: cfg.speed,
     speed: cfg.speed,
     visionRange: cfg.visionRange,
     visionAngle: cfg.visionAngle,
@@ -106,12 +107,41 @@ export function createGuardsForCar(carNumber) {
     targetIndex: cfg.waypoints.length > 1 ? 1 : 0,
     dir: 1,
     walkTimer: 0,
+    // Timed patrol cycle state
+    cycleDuration: 6 + idx * 1.5,
+    cycleTimer: 6 + idx * 1.5,
+    phase: 0, // 0 = standard, 1 = shifted (faster & reversed)
+    cueFlash: 0,
   }));
 }
 
 export function updateGuards(guards, dt) {
   for (const g of guards) {
     if (!g.waypoints || g.waypoints.length < 2) continue;
+
+    // Timed patrol cycle countdown
+    g.cycleTimer -= dt;
+    if (g.cycleTimer <= 1.5 && g.cycleTimer > 0) {
+      // Visible warning cue flashing before patrol shift
+      g.cueFlash = 0.5 + 0.5 * Math.sin(g.cycleTimer * 18);
+    } else if (g.cycleTimer <= 0) {
+      g.cycleTimer = g.cycleDuration;
+      g.phase = (g.phase + 1) % 2;
+      g.speed = g.phase === 1 ? g.baseSpeed * 1.35 : g.baseSpeed;
+      // Reverse patrol direction on cycle shift
+      if (!g.loop) {
+        g.dir *= -1;
+        g.targetIndex = Math.max(
+          0,
+          Math.min(g.waypoints.length - 1, g.targetIndex + g.dir)
+        );
+      } else {
+        g.targetIndex = (g.targetIndex + 1) % g.waypoints.length;
+      }
+      g.cueFlash = 1;
+    } else {
+      g.cueFlash = Math.max(0, g.cueFlash - dt * 2.5);
+    }
 
     const target = g.waypoints[g.targetIndex];
     const dx = target.x - g.x;
@@ -278,5 +308,28 @@ export function drawGuards(ctx, guards) {
     const fy = Math.round(g.y + Math.sin(g.angle) * 6);
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(fx - 1, fy - 1, 2, 2);
+
+    // Visible timed-cycle cue bar & shift indicator above guard
+    const barW = 12;
+    const barX = Math.round(g.x - barW / 2);
+    const barY = gy - 6;
+    const progress = Math.max(0, Math.min(1, g.cycleTimer / g.cycleDuration));
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(barX, barY, barW, 3);
+    ctx.fillStyle =
+      g.cueFlash > 0.35
+        ? '#facc15'
+        : g.phase === 1
+          ? '#fb7185'
+          : '#38bdf8';
+    ctx.fillRect(barX, barY, Math.round(barW * progress), 3);
+
+    if (g.cueFlash > 0.35) {
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', Math.round(g.x), barY - 2);
+    }
   }
 }
