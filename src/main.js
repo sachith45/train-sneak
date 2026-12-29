@@ -30,7 +30,7 @@ import {
   drawScanners,
 } from './scanners.js';
 
-const TOTAL_CARS = 2;
+const TOTAL_CARS = 4;
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -280,7 +280,11 @@ function render() {
   } else if (gameState === 'caught') {
     drawEndOverlay('CAUGHT!', '#ff5a5a', 'Press R / Enter / Space or click to restart');
   } else if (gameState === 'win') {
-    drawEndOverlay(`CAR ${hud.carNumber} CLEARED!`, '#4ade80', 'Press Enter / Space or click for Car 2');
+    drawEndOverlay(
+      `CAR ${hud.carNumber} CLEARED!`,
+      '#4ade80',
+      `Press Enter / Space or click for Car ${hud.carNumber + 1}`
+    );
   } else if (gameState === 'victory') {
     drawEndOverlay('YOU ESCAPED!', '#4ade80', `Final Score: ${hud.score}  •  Press R / Enter to play again`);
   }

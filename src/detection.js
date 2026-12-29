@@ -57,6 +57,73 @@ const CAR_ZONES = {
       h: CARRIAGE.aisleHeight + 12,
     },
   ],
+  3: [
+    {
+      id: 'c3-1',
+      x: floorLeft + 52,
+      y: CARRIAGE.aisleY - 8,
+      w: 52,
+      h: CARRIAGE.aisleHeight + 16,
+    },
+    {
+      id: 'c3-2',
+      x: floorLeft + 138,
+      y: floorTop + 34,
+      w: 48,
+      h: 72,
+    },
+    {
+      id: 'c3-3',
+      x: floorLeft + 216,
+      y: floorTop + 52,
+      w: 48,
+      h: 76,
+    },
+    {
+      id: 'c3-4',
+      x: floorLeft + 296,
+      y: CARRIAGE.aisleY - 8,
+      w: 52,
+      h: CARRIAGE.aisleHeight + 16,
+    },
+  ],
+  4: [
+    {
+      id: 'c4-1',
+      x: floorLeft + 44,
+      y: CARRIAGE.aisleY - 10,
+      w: 54,
+      h: CARRIAGE.aisleHeight + 20,
+    },
+    {
+      id: 'c4-2',
+      x: floorLeft + 122,
+      y: floorTop + 26,
+      w: 52,
+      h: 82,
+    },
+    {
+      id: 'c4-3',
+      x: floorLeft + 196,
+      y: floorTop + 48,
+      w: 52,
+      h: 82,
+    },
+    {
+      id: 'c4-4',
+      x: floorLeft + 272,
+      y: floorTop + 26,
+      w: 52,
+      h: 84,
+    },
+    {
+      id: 'c4-5',
+      x: floorLeft + 340,
+      y: CARRIAGE.aisleY - 10,
+      w: 42,
+      h: CARRIAGE.aisleHeight + 20,
+    },
+  ],
 };
 
 export function getZonesForCar(carNumber) {
