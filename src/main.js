@@ -15,8 +15,8 @@ import {
   isPlayerHidden,
   drawSeatShadows,
   drawLockers,
-  drawHiddenBadge,
 } from './hiding.js';
+import { createHudState, drawHud } from './hud.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -56,14 +56,22 @@ function rectsOverlap(a, b) {
 }
 
 let player = createPlayer();
+let hud = createHudState();
 let gameState = 'playing'; // 'playing' | 'caught' | 'win'
 let triggeredZone = null;
 let hiddenSource = null;
 let uiTime = 0;
 let lastTime = 0;
 
-function resetGame() {
+function resetGame(nextCar = false) {
   player = createPlayer();
+  if (nextCar) {
+    hud.carNumber += 1;
+  } else {
+    hud.score = 0;
+    hud.carNumber = 1;
+  }
+  hud.elapsed = 0;
   gameState = 'playing';
   triggeredZone = null;
   hiddenSource = null;
@@ -72,19 +80,19 @@ function resetGame() {
 window.addEventListener('keydown', (e) => {
   // Instant restart anytime with R, or on win/lose with Enter/Space
   if (e.code === 'KeyR') {
-    resetGame();
+    resetGame(false);
   } else if (
     (gameState === 'caught' || gameState === 'win') &&
     (e.code === 'Enter' || e.code === 'Space')
   ) {
     e.preventDefault();
-    resetGame();
+    resetGame(gameState === 'win');
   }
 });
 
 canvas.addEventListener('click', () => {
   if (gameState === 'caught' || gameState === 'win') {
-    resetGame();
+    resetGame(gameState === 'win');
   }
 });
 
@@ -126,6 +134,7 @@ function update(dt) {
   uiTime += dt;
 
   if (gameState === 'playing') {
+    hud.elapsed += dt;
     updateCarriage(dt);
     updateDetection(dt);
     updatePlayer(player, dt);
@@ -134,6 +143,8 @@ function update(dt) {
     hiddenSource = isPlayerHidden(playerBox);
 
     if (rectsOverlap(playerBox, EXIT_ZONE)) {
+      const timeBonus = Math.max(0, Math.round(100 - hud.elapsed * 5));
+      hud.score += 100 + timeBonus;
       gameState = 'win';
       return;
     }
@@ -170,14 +181,12 @@ function render() {
   drawPlayer(ctx, player, Boolean(hiddenSource));
   drawLockers(ctx);
 
-  if (hiddenSource && gameState === 'playing') {
-    drawHiddenBadge(ctx, VIRTUAL_WIDTH);
-  }
+  drawHud(ctx, hud, VIRTUAL_WIDTH, Boolean(hiddenSource) && gameState === 'playing');
 
   if (gameState === 'caught') {
     drawEndOverlay('CAUGHT!', '#ff5a5a', 'Press R / Enter / Space or click to restart');
   } else if (gameState === 'win') {
-    drawEndOverlay('ESCAPED!', '#4ade80', 'Press R / Enter / Space or click to play again');
+    drawEndOverlay('ESCAPED!', '#4ade80', 'Press Enter / Space or click for next car');
   }
 }
 
