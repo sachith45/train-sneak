@@ -6,17 +6,11 @@ import {
   drawCarriage,
 } from './carriage.js';
 import { createPlayer, updatePlayer, drawPlayer, getHitbox } from './player.js';
-import {
-  updateDetection,
-  isPlayerCaught,
-  drawDetectionZones,
-} from './detection.js';
-import {
-  isPlayerHidden,
-  drawSeatShadows,
-  drawLockers,
-} from './hiding.js';
+import { isPlayerCaught, drawDetectionZones } from './detection.js';
+import { isPlayerHidden, drawSeatShadows, drawLockers } from './hiding.js';
 import { createHudState, drawHud } from './hud.js';
+
+const TOTAL_CARS = 2;
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -57,15 +51,14 @@ function rectsOverlap(a, b) {
 
 let player = createPlayer();
 let hud = createHudState();
-let gameState = 'playing'; // 'playing' | 'paused' | 'caught' | 'win'
+let gameState = 'playing'; // 'playing' | 'paused' | 'caught' | 'win' | 'victory'
 let triggeredZone = null;
 let hiddenSource = null;
-let uiTime = 0;
 let lastTime = 0;
 
 function resetGame(nextCar = false) {
   player = createPlayer();
-  if (nextCar) {
+  if (nextCar && hud.carNumber < TOTAL_CARS) {
     hud.carNumber += 1;
   } else {
     hud.score = 0;
@@ -88,11 +81,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Instant restart anytime with R, or on win/lose with Enter/Space
+  // Instant restart anytime with R, or advance/restart on end screens with Enter/Space
   if (e.code === 'KeyR') {
     resetGame(false);
   } else if (
-    (gameState === 'caught' || gameState === 'win') &&
+    (gameState === 'caught' || gameState === 'win' || gameState === 'victory') &&
     (e.code === 'Enter' || e.code === 'Space')
   ) {
     e.preventDefault();
@@ -101,17 +94,16 @@ window.addEventListener('keydown', (e) => {
 });
 
 canvas.addEventListener('click', () => {
-  if (gameState === 'caught' || gameState === 'win') {
+  if (gameState === 'caught' || gameState === 'win' || gameState === 'victory') {
     resetGame(gameState === 'win');
   }
 });
 
 function drawExitZone() {
-  const pulse = 0.5 + 0.5 * Math.sin(uiTime * 4.5);
-  ctx.fillStyle = `rgba(74, 222, 128, ${0.22 + pulse * 0.14})`;
+  ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
   ctx.fillRect(EXIT_ZONE.x, EXIT_ZONE.y, EXIT_ZONE.w, EXIT_ZONE.h);
 
-  ctx.strokeStyle = `rgba(110, 231, 183, ${0.7 + pulse * 0.25})`;
+  ctx.strokeStyle = 'rgba(110, 231, 183, 0.9)';
   ctx.lineWidth = 1;
   ctx.strokeRect(
     EXIT_ZONE.x + 0.5,
@@ -124,6 +116,27 @@ function drawExitZone() {
   ctx.font = 'bold 8px monospace';
   ctx.textAlign = 'center';
   ctx.fillText('EXIT', EXIT_ZONE.x + EXIT_ZONE.w / 2, EXIT_ZONE.y - 4);
+}
+
+function drawTutorialBar() {
+  const barH = 16;
+  const barY = VIRTUAL_HEIGHT - barH;
+
+  ctx.fillStyle = 'rgba(10, 14, 22, 0.88)';
+  ctx.fillRect(0, barY, VIRTUAL_WIDTH, barH);
+  ctx.fillStyle = '#2a3547';
+  ctx.fillRect(0, barY, VIRTUAL_WIDTH, 1);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '8px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(
+    'ARROWS/WASD: Move  |  Hide: Lockers & Seat Shadows  |  Goal: EXIT  |  P/Esc: Pause  |  R: Restart',
+    VIRTUAL_WIDTH / 2,
+    barY + Math.floor(barH / 2) + 1
+  );
+  ctx.textBaseline = 'alphabetic';
 }
 
 function drawEndOverlay(title, color, subtitle) {
@@ -143,10 +156,8 @@ function drawEndOverlay(title, color, subtitle) {
 function update(dt) {
   if (gameState !== 'playing') return;
 
-  uiTime += dt;
   hud.elapsed += dt;
   updateCarriage(dt);
-  updateDetection(dt);
   updatePlayer(player, dt);
 
   const playerBox = getHitbox(player);
@@ -155,12 +166,12 @@ function update(dt) {
   if (rectsOverlap(playerBox, EXIT_ZONE)) {
     const timeBonus = Math.max(0, Math.round(100 - hud.elapsed * 5));
     hud.score += 100 + timeBonus;
-    gameState = 'win';
+    gameState = hud.carNumber >= TOTAL_CARS ? 'victory' : 'win';
     return;
   }
 
   if (!hiddenSource) {
-    const hit = isPlayerCaught(playerBox);
+    const hit = isPlayerCaught(playerBox, hud.carNumber);
     if (hit) {
       gameState = 'caught';
       triggeredZone = hit;
@@ -186,18 +197,21 @@ function render() {
   drawCarriage(ctx);
   drawSeatShadows(ctx);
   drawExitZone();
-  drawDetectionZones(ctx, triggeredZone);
+  drawDetectionZones(ctx, hud.carNumber, triggeredZone);
   drawPlayer(ctx, player, Boolean(hiddenSource));
   drawLockers(ctx);
 
   drawHud(ctx, hud, VIRTUAL_WIDTH, Boolean(hiddenSource) && gameState === 'playing');
+  drawTutorialBar();
 
   if (gameState === 'paused') {
     drawEndOverlay('PAUSED', '#facc15', 'Press P / Esc to resume  •  R to restart');
   } else if (gameState === 'caught') {
     drawEndOverlay('CAUGHT!', '#ff5a5a', 'Press R / Enter / Space or click to restart');
   } else if (gameState === 'win') {
-    drawEndOverlay('ESCAPED!', '#4ade80', 'Press Enter / Space or click for next car');
+    drawEndOverlay(`CAR ${hud.carNumber} CLEARED!`, '#4ade80', 'Press Enter / Space or click for Car 2');
+  } else if (gameState === 'victory') {
+    drawEndOverlay('YOU ESCAPED!', '#4ade80', `Final Score: ${hud.score}  •  Press R / Enter to play again`);
   }
 }
 
