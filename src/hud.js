@@ -1,15 +1,21 @@
+export const CAR_TIME_LIMITS = {
+  1: 45,
+  2: 50,
+};
+
 export function createHudState() {
   return {
     score: 0,
     carNumber: 1,
-    elapsed: 0,
+    timeLeft: CAR_TIME_LIMITS[1],
   };
 }
 
 export function formatTime(seconds) {
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  const tenths = Math.floor((seconds % 1) * 10);
+  const clamped = Math.max(0, seconds);
+  const mins = Math.floor(clamped / 60);
+  const secs = Math.floor(clamped % 60);
+  const tenths = Math.floor((clamped % 1) * 10);
   const mm = String(mins).padStart(2, '0');
   const ss = String(secs).padStart(2, '0');
   return `${mm}:${ss}.${tenths}`;
@@ -38,7 +44,11 @@ export function drawHud(ctx, hud, canvasWidth, hidden = false) {
   // Car number (center-left)
   ctx.textAlign = 'center';
   ctx.fillStyle = '#94a3b8';
-  ctx.fillText(`CAR ${String(hud.carNumber).padStart(2, '0')}`, canvasWidth / 2 - (hidden ? 48 : 0), y);
+  ctx.fillText(
+    `CAR ${String(hud.carNumber).padStart(2, '0')}`,
+    canvasWidth / 2 - (hidden ? 48 : 0),
+    y
+  );
 
   // Hidden badge slot (center-right when hidden)
   if (hidden) {
@@ -46,12 +56,13 @@ export function drawHud(ctx, hud, canvasWidth, hidden = false) {
     ctx.fillText('[HIDDEN]', canvasWidth / 2 + 26, y);
   }
 
-  // Timer (right)
+  // Countdown timer (right)
   ctx.textAlign = 'right';
   ctx.fillStyle = '#94a3b8';
   ctx.fillText('TIME', canvasWidth - 52, y);
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillText(formatTime(hud.elapsed), canvasWidth - 12, y);
+  ctx.fillStyle =
+    hud.timeLeft <= 8 ? '#ff5a5a' : hud.timeLeft <= 15 ? '#facc15' : '#f8fafc';
+  ctx.fillText(formatTime(hud.timeLeft), canvasWidth - 12, y);
 
   ctx.textBaseline = 'alphabetic';
 }

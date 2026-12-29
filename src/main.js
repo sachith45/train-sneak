@@ -2,14 +2,27 @@ import {
   VIRTUAL_WIDTH,
   VIRTUAL_HEIGHT,
   CARRIAGE,
+  SEAT_RECTS,
   updateCarriage,
   drawCarriage,
 } from './carriage.js';
 import { createPlayer, updatePlayer, drawPlayer, getHitbox } from './player.js';
 import { isPlayerCaught, drawDetectionZones } from './detection.js';
-import { isPlayerHidden, drawSeatShadows, drawLockers } from './hiding.js';
-import { createHudState, drawHud } from './hud.js';
+import {
+  LOCKERS,
+  isPlayerHidden,
+  drawSeatShadows,
+  drawLockers,
+} from './hiding.js';
+import { CAR_TIME_LIMITS, createHudState, drawHud } from './hud.js';
 import { createCartsForCar, updateCarts, drawCarts } from './blockers.js';
+import {
+  createGuardsForCar,
+  updateGuards,
+  isPlayerSeenByGuard,
+  drawGuardCones,
+  drawGuards,
+} from './guards.js';
 
 const TOTAL_CARS = 2;
 
@@ -53,8 +66,10 @@ function rectsOverlap(a, b) {
 let player = createPlayer();
 let hud = createHudState();
 let carts = createCartsForCar(hud.carNumber);
-let gameState = 'playing'; // 'playing' | 'paused' | 'caught' | 'win' | 'victory'
+let guards = createGuardsForCar(hud.carNumber);
+let gameState = 'playing'; // 'playing' | 'paused' | 'caught' | 'timeout' | 'win' | 'victory'
 let triggeredZone = null;
+let caughtGuard = null;
 let hiddenSource = null;
 let lastTime = 0;
 
@@ -67,10 +82,21 @@ function resetGame(nextCar = false) {
     hud.carNumber = 1;
   }
   carts = createCartsForCar(hud.carNumber);
-  hud.elapsed = 0;
+  guards = createGuardsForCar(hud.carNumber);
+  hud.timeLeft = CAR_TIME_LIMITS[hud.carNumber] || 45;
   gameState = 'playing';
   triggeredZone = null;
+  caughtGuard = null;
   hiddenSource = null;
+}
+
+function isEndState() {
+  return (
+    gameState === 'caught' ||
+    gameState === 'timeout' ||
+    gameState === 'win' ||
+    gameState === 'victory'
+  );
 }
 
 window.addEventListener('keydown', (e) => {
@@ -87,20 +113,21 @@ window.addEventListener('keydown', (e) => {
   // Instant restart anytime with R, or advance/restart on end screens with Enter/Space
   if (e.code === 'KeyR') {
     resetGame(false);
-  } else if (
-    (gameState === 'caught' || gameState === 'win' || gameState === 'victory') &&
-    (e.code === 'Enter' || e.code === 'Space')
-  ) {
+  } else if (isEndState() && (e.code === 'Enter' || e.code === 'Space')) {
     e.preventDefault();
     resetGame(gameState === 'win');
   }
 });
 
 canvas.addEventListener('click', () => {
-  if (gameState === 'caught' || gameState === 'win' || gameState === 'victory') {
+  if (isEndState()) {
     resetGame(gameState === 'win');
   }
 });
+
+function getVisionObstacles() {
+  return [...SEAT_RECTS, ...LOCKERS, ...carts];
+}
 
 function drawExitZone() {
   ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
@@ -135,7 +162,7 @@ function drawTutorialBar() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    'ARROWS/WASD: Move  |  Hide: Lockers & Seat Shadows  |  Goal: EXIT  |  P/Esc: Pause  |  R: Restart',
+    'ARROWS/WASD: Move  |  Hide: Lockers & Shadows  |  Avoid Guards  |  P/Esc: Pause  |  R: Restart',
     VIRTUAL_WIDTH / 2,
     barY + Math.floor(barH / 2) + 1
   );
@@ -159,26 +186,40 @@ function drawEndOverlay(title, color, subtitle) {
 function update(dt) {
   if (gameState !== 'playing') return;
 
-  hud.elapsed += dt;
+  hud.timeLeft -= dt;
+  if (hud.timeLeft <= 0) {
+    hud.timeLeft = 0;
+    gameState = 'timeout';
+    return;
+  }
+
   updateCarriage(dt);
   updateCarts(carts, dt);
+  updateGuards(guards, dt);
   updatePlayer(player, dt, carts);
 
   const playerBox = getHitbox(player);
   hiddenSource = isPlayerHidden(playerBox);
 
   if (rectsOverlap(playerBox, EXIT_ZONE)) {
-    const timeBonus = Math.max(0, Math.round(100 - hud.elapsed * 5));
+    const timeBonus = Math.round(hud.timeLeft * 5);
     hud.score += 100 + timeBonus;
     gameState = hud.carNumber >= TOTAL_CARS ? 'victory' : 'win';
     return;
   }
 
   if (!hiddenSource) {
-    const hit = isPlayerCaught(playerBox, hud.carNumber);
-    if (hit) {
+    const hitZone = isPlayerCaught(playerBox, hud.carNumber);
+    if (hitZone) {
       gameState = 'caught';
-      triggeredZone = hit;
+      triggeredZone = hitZone;
+      return;
+    }
+
+    const spotGuard = isPlayerSeenByGuard(playerBox, guards, getVisionObstacles());
+    if (spotGuard) {
+      gameState = 'caught';
+      caughtGuard = spotGuard;
     }
   }
 }
@@ -198,12 +239,16 @@ function render() {
     ctx.fillRect(i, VIRTUAL_HEIGHT - 30, 10, 6);
   }
 
+  const obstacles = getVisionObstacles();
+
   drawCarriage(ctx);
   drawSeatShadows(ctx);
   drawExitZone();
   drawDetectionZones(ctx, hud.carNumber, triggeredZone);
+  drawGuardCones(ctx, guards, obstacles, caughtGuard);
   drawCarts(ctx, carts);
   drawPlayer(ctx, player, Boolean(hiddenSource));
+  drawGuards(ctx, guards);
   drawLockers(ctx);
 
   drawHud(ctx, hud, VIRTUAL_WIDTH, Boolean(hiddenSource) && gameState === 'playing');
@@ -211,6 +256,8 @@ function render() {
 
   if (gameState === 'paused') {
     drawEndOverlay('PAUSED', '#facc15', 'Press P / Esc to resume  •  R to restart');
+  } else if (gameState === 'timeout') {
+    drawEndOverlay("TIME'S UP!", '#ff5a5a', 'Press R / Enter / Space or click to restart');
   } else if (gameState === 'caught') {
     drawEndOverlay('CAUGHT!', '#ff5a5a', 'Press R / Enter / Space or click to restart');
   } else if (gameState === 'win') {
