@@ -23,6 +23,12 @@ import {
   drawGuardCones,
   drawGuards,
 } from './guards.js';
+import {
+  createScannersForCar,
+  updateScanners,
+  isPlayerScanned,
+  drawScanners,
+} from './scanners.js';
 
 const TOTAL_CARS = 2;
 
@@ -67,9 +73,11 @@ let player = createPlayer();
 let hud = createHudState();
 let carts = createCartsForCar(hud.carNumber);
 let guards = createGuardsForCar(hud.carNumber);
+let scanners = createScannersForCar(hud.carNumber);
 let gameState = 'playing'; // 'playing' | 'paused' | 'caught' | 'timeout' | 'win' | 'victory'
 let triggeredZone = null;
 let caughtGuard = null;
+let hitScanner = null;
 let hiddenSource = null;
 let lastTime = 0;
 
@@ -83,10 +91,12 @@ function resetGame(nextCar = false) {
   }
   carts = createCartsForCar(hud.carNumber);
   guards = createGuardsForCar(hud.carNumber);
+  scanners = createScannersForCar(hud.carNumber);
   hud.timeLeft = CAR_TIME_LIMITS[hud.carNumber] || 45;
   gameState = 'playing';
   triggeredZone = null;
   caughtGuard = null;
+  hitScanner = null;
   hiddenSource = null;
 }
 
@@ -196,6 +206,7 @@ function update(dt) {
   updateCarriage(dt);
   updateCarts(carts, dt);
   updateGuards(guards, dt);
+  updateScanners(scanners, dt);
   updatePlayer(player, dt, carts);
 
   const playerBox = getHitbox(player);
@@ -220,6 +231,13 @@ function update(dt) {
     if (spotGuard) {
       gameState = 'caught';
       caughtGuard = spotGuard;
+      return;
+    }
+
+    const scanned = isPlayerScanned(playerBox, scanners);
+    if (scanned) {
+      gameState = 'caught';
+      hitScanner = scanned;
     }
   }
 }
@@ -246,6 +264,7 @@ function render() {
   drawExitZone();
   drawDetectionZones(ctx, hud.carNumber, triggeredZone);
   drawGuardCones(ctx, guards, obstacles, caughtGuard);
+  drawScanners(ctx, scanners, hitScanner);
   drawCarts(ctx, carts);
   drawPlayer(ctx, player, Boolean(hiddenSource));
   drawGuards(ctx, guards);
