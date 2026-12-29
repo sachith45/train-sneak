@@ -28,6 +28,9 @@ window.addEventListener('blur', () => {
   keys.clear();
 });
 
+const WALK_FRAME_DURATION = 0.13; // seconds per walk frame (4-frame cycle)
+const IDLE_FRAME_DURATION = 0.45; // seconds per idle frame (2-frame breathing)
+
 export function createPlayer() {
   return {
     x: CARRIAGE.x + CARRIAGE.wallThickness + 16,
@@ -35,9 +38,10 @@ export function createPlayer() {
     width: 12,
     height: 16,
     speed: 78,
-    facing: 'right',
-    walkTimer: 0,
-    isMoving: false,
+    facing: 'right', // 'down' | 'up' | 'left' | 'right'
+    state: 'idle',   // 'idle' | 'walk'
+    animTimer: 0,
+    frame: 0,
   };
 }
 
@@ -59,14 +63,35 @@ export function updatePlayer(player, dt) {
     player.x += dx * player.speed * dt;
     player.y += dy * player.speed * dt;
 
+    // Determine facing direction (prefer horizontal when moving diagonally)
     if (dx < 0) player.facing = 'left';
     else if (dx > 0) player.facing = 'right';
+    else if (dy < 0) player.facing = 'up';
+    else if (dy > 0) player.facing = 'down';
 
-    player.isMoving = true;
-    player.walkTimer += dt * 10;
+    if (player.state !== 'walk') {
+      player.state = 'walk';
+      player.animTimer = 0;
+      player.frame = 0;
+    } else {
+      player.animTimer += dt;
+      if (player.animTimer >= WALK_FRAME_DURATION) {
+        player.animTimer -= WALK_FRAME_DURATION;
+        player.frame = (player.frame + 1) % 4;
+      }
+    }
   } else {
-    player.isMoving = false;
-    player.walkTimer = 0;
+    if (player.state !== 'idle') {
+      player.state = 'idle';
+      player.animTimer = 0;
+      player.frame = 0;
+    } else {
+      player.animTimer += dt;
+      if (player.animTimer >= IDLE_FRAME_DURATION) {
+        player.animTimer -= IDLE_FRAME_DURATION;
+        player.frame = (player.frame + 1) % 2;
+      }
+    }
   }
 
   // Clamp inside the carriage interior floor
@@ -82,34 +107,187 @@ export function updatePlayer(player, dt) {
 export function drawPlayer(ctx, player) {
   const px = Math.round(player.x - player.width / 2);
   const py = Math.round(player.y - player.height / 2);
-  const bob = player.isMoving ? Math.round(Math.sin(player.walkTimer) * 1.2) : 0;
 
   // Ground shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
   ctx.fillRect(px + 1, py + player.height - 2, player.width - 2, 3);
 
-  // Legs
-  const stepOffset = player.isMoving ? Math.round(Math.sin(player.walkTimer) * 1.5) : 0;
-  ctx.fillStyle = '#1d2430';
-  ctx.fillRect(px + 2, py + 11 + Math.max(0, stepOffset), 3, 4);
-  ctx.fillRect(px + 7, py + 11 + Math.max(0, -stepOffset), 3, 4);
+  drawPlayerSprite(ctx, px, py, player.facing, player.state, player.frame);
+}
 
-  // Coat / torso
-  ctx.fillStyle = '#e0a938';
-  ctx.fillRect(px + 1, py + 6 + bob, 10, 6);
-  ctx.fillStyle = '#c48d22';
-  ctx.fillRect(px + 1, py + 10 + bob, 10, 2);
+const PALETTE = {
+  cap: '#2b3a4a',
+  capTrim: '#40566b',
+  skin: '#f2cfa0',
+  skinShade: '#d9b17e',
+  hair: '#3b2b20',
+  coat: '#e0a938',
+  coatShade: '#c48d22',
+  scarf: '#8f2d2d',
+  pants: '#1d2430',
+  boot: '#11151d',
+  eye: '#11151d',
+};
+
+function drawPlayerSprite(ctx, px, py, facing, state, frame) {
+  // Subtle vertical bob: breathing in idle, step bounce in walk
+  const bob =
+    state === 'idle'
+      ? frame === 1
+        ? 1
+        : 0
+      : frame === 1 || frame === 3
+        ? -1
+        : 0;
+
+  // Stride pattern for 4-frame walk cycle: neutral, left forward, neutral, right forward
+  const stride =
+    state === 'walk'
+      ? frame === 1
+        ? 1
+        : frame === 3
+          ? -1
+          : 0
+      : 0;
+
+  if (facing === 'down') {
+    drawFrontSprite(ctx, px, py, bob, stride);
+  } else if (facing === 'up') {
+    drawBackSprite(ctx, px, py, bob, stride);
+  } else {
+    drawSideSprite(ctx, px, py, bob, stride, facing === 'left');
+  }
+}
+
+function drawFrontSprite(ctx, px, py, bob, stride) {
+  // Legs & boots
+  const leftLegY = py + 11 + (stride > 0 ? 1 : 0);
+  const rightLegY = py + 11 + (stride < 0 ? 1 : 0);
+  ctx.fillStyle = PALETTE.pants;
+  ctx.fillRect(px + 2, leftLegY, 3, 3);
+  ctx.fillRect(px + 7, rightLegY, 3, 3);
+  ctx.fillStyle = PALETTE.boot;
+  ctx.fillRect(px + 2, leftLegY + 3, 3, 1);
+  ctx.fillRect(px + 7, rightLegY + 3, 3, 1);
+
+  // Arms swinging slightly
+  ctx.fillStyle = PALETTE.coatShade;
+  ctx.fillRect(px + 0, py + 7 + bob + (stride < 0 ? 1 : 0), 2, 4);
+  ctx.fillRect(px + 10, py + 7 + bob + (stride > 0 ? 1 : 0), 2, 4);
+
+  // Coat torso
+  ctx.fillStyle = PALETTE.coat;
+  ctx.fillRect(px + 2, py + 6 + bob, 8, 6);
+  ctx.fillStyle = PALETTE.coatShade;
+  ctx.fillRect(px + 2, py + 10 + bob, 8, 2);
+
+  // Scarf
+  ctx.fillStyle = PALETTE.scarf;
+  ctx.fillRect(px + 2, py + 6 + bob, 8, 2);
 
   // Head
-  ctx.fillStyle = '#f2cfa0';
+  ctx.fillStyle = PALETTE.skin;
   ctx.fillRect(px + 2, py + 1 + bob, 8, 5);
+  ctx.fillStyle = PALETTE.eye;
+  ctx.fillRect(px + 3, py + 3 + bob, 2, 1);
+  ctx.fillRect(px + 7, py + 3 + bob, 2, 1);
 
-  // Beanie / cap
-  ctx.fillStyle = '#2b3a4a';
+  // Cap
+  ctx.fillStyle = PALETTE.cap;
   ctx.fillRect(px + 1, py - 1 + bob, 10, 3);
+  ctx.fillStyle = PALETTE.capTrim;
+  ctx.fillRect(px + 2, py + 1 + bob, 8, 1);
+}
 
-  // Eye indicating facing direction
-  ctx.fillStyle = '#11151d';
-  const eyeX = player.facing === 'right' ? px + 7 : px + 3;
-  ctx.fillRect(eyeX, py + 3 + bob, 2, 1);
+function drawBackSprite(ctx, px, py, bob, stride) {
+  // Legs & boots
+  const leftLegY = py + 11 + (stride > 0 ? 1 : 0);
+  const rightLegY = py + 11 + (stride < 0 ? 1 : 0);
+  ctx.fillStyle = PALETTE.pants;
+  ctx.fillRect(px + 2, leftLegY, 3, 3);
+  ctx.fillRect(px + 7, rightLegY, 3, 3);
+  ctx.fillStyle = PALETTE.boot;
+  ctx.fillRect(px + 2, leftLegY + 3, 3, 1);
+  ctx.fillRect(px + 7, rightLegY + 3, 3, 1);
+
+  // Arms
+  ctx.fillStyle = PALETTE.coatShade;
+  ctx.fillRect(px + 0, py + 7 + bob + (stride > 0 ? 1 : 0), 2, 4);
+  ctx.fillRect(px + 10, py + 7 + bob + (stride < 0 ? 1 : 0), 2, 4);
+
+  // Coat back
+  ctx.fillStyle = PALETTE.coat;
+  ctx.fillRect(px + 2, py + 6 + bob, 8, 6);
+  ctx.fillStyle = PALETTE.coatShade;
+  ctx.fillRect(px + 2, py + 10 + bob, 8, 2);
+  ctx.fillRect(px + 5, py + 7 + bob, 2, 4);
+
+  // Scarf tail
+  ctx.fillStyle = PALETTE.scarf;
+  ctx.fillRect(px + 2, py + 6 + bob, 8, 2);
+  ctx.fillRect(px + 4, py + 8 + bob, 2, 2);
+
+  // Back of head / hair
+  ctx.fillStyle = PALETTE.hair;
+  ctx.fillRect(px + 2, py + 2 + bob, 8, 4);
+
+  // Cap
+  ctx.fillStyle = PALETTE.cap;
+  ctx.fillRect(px + 1, py - 1 + bob, 10, 3);
+  ctx.fillStyle = PALETTE.capTrim;
+  ctx.fillRect(px + 2, py - 1 + bob, 8, 1);
+}
+
+function drawSideSprite(ctx, px, py, bob, stride, flip) {
+  ctx.save();
+  if (flip) {
+    ctx.translate(px + 12, 0);
+    ctx.scale(-1, 1);
+    px = 0;
+  }
+
+  // Legs & boots (front/back stride along X)
+  const frontLegX = 5 + stride * 2;
+  const backLegX = 5 - stride * 2;
+  ctx.fillStyle = '#151a24';
+  ctx.fillRect(px + backLegX, py + 11, 3, 3);
+  ctx.fillStyle = PALETTE.boot;
+  ctx.fillRect(px + backLegX, py + 14, 3, 1);
+
+  ctx.fillStyle = PALETTE.pants;
+  ctx.fillRect(px + frontLegX, py + 11, 3, 3);
+  ctx.fillStyle = PALETTE.boot;
+  ctx.fillRect(px + frontLegX, py + 14, 3, 1);
+
+  // Coat torso
+  ctx.fillStyle = PALETTE.coat;
+  ctx.fillRect(px + 2, py + 6 + bob, 8, 6);
+  ctx.fillStyle = PALETTE.coatShade;
+  ctx.fillRect(px + 2, py + 10 + bob, 8, 2);
+
+  // Swinging arm
+  ctx.fillStyle = PALETTE.coatShade;
+  ctx.fillRect(px + 4 - stride, py + 7 + bob, 3, 4);
+
+  // Scarf
+  ctx.fillStyle = PALETTE.scarf;
+  ctx.fillRect(px + 2, py + 6 + bob, 8, 2);
+
+  // Head profile
+  ctx.fillStyle = PALETTE.skin;
+  ctx.fillRect(px + 3, py + 1 + bob, 7, 5);
+  ctx.fillStyle = PALETTE.hair;
+  ctx.fillRect(px + 2, py + 2 + bob, 2, 4);
+
+  // Eye
+  ctx.fillStyle = PALETTE.eye;
+  ctx.fillRect(px + 8, py + 3 + bob, 2, 1);
+
+  // Cap with visor facing forward
+  ctx.fillStyle = PALETTE.cap;
+  ctx.fillRect(px + 2, py - 1 + bob, 8, 3);
+  ctx.fillStyle = PALETTE.capTrim;
+  ctx.fillRect(px + 8, py + 1 + bob, 3, 1);
+
+  ctx.restore();
 }
