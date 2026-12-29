@@ -57,7 +57,7 @@ function rectsOverlap(a, b) {
 
 let player = createPlayer();
 let hud = createHudState();
-let gameState = 'playing'; // 'playing' | 'caught' | 'win'
+let gameState = 'playing'; // 'playing' | 'paused' | 'caught' | 'win'
 let triggeredZone = null;
 let hiddenSource = null;
 let uiTime = 0;
@@ -78,6 +78,16 @@ function resetGame(nextCar = false) {
 }
 
 window.addEventListener('keydown', (e) => {
+  // Toggle pause with P or Escape
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (gameState === 'playing') {
+      gameState = 'paused';
+    } else if (gameState === 'paused') {
+      gameState = 'playing';
+    }
+    return;
+  }
+
   // Instant restart anytime with R, or on win/lose with Enter/Space
   if (e.code === 'KeyR') {
     resetGame(false);
@@ -131,30 +141,29 @@ function drawEndOverlay(title, color, subtitle) {
 }
 
 function update(dt) {
+  if (gameState !== 'playing') return;
+
   uiTime += dt;
+  hud.elapsed += dt;
+  updateCarriage(dt);
+  updateDetection(dt);
+  updatePlayer(player, dt);
 
-  if (gameState === 'playing') {
-    hud.elapsed += dt;
-    updateCarriage(dt);
-    updateDetection(dt);
-    updatePlayer(player, dt);
+  const playerBox = getHitbox(player);
+  hiddenSource = isPlayerHidden(playerBox);
 
-    const playerBox = getHitbox(player);
-    hiddenSource = isPlayerHidden(playerBox);
+  if (rectsOverlap(playerBox, EXIT_ZONE)) {
+    const timeBonus = Math.max(0, Math.round(100 - hud.elapsed * 5));
+    hud.score += 100 + timeBonus;
+    gameState = 'win';
+    return;
+  }
 
-    if (rectsOverlap(playerBox, EXIT_ZONE)) {
-      const timeBonus = Math.max(0, Math.round(100 - hud.elapsed * 5));
-      hud.score += 100 + timeBonus;
-      gameState = 'win';
-      return;
-    }
-
-    if (!hiddenSource) {
-      const hit = isPlayerCaught(playerBox);
-      if (hit) {
-        gameState = 'caught';
-        triggeredZone = hit;
-      }
+  if (!hiddenSource) {
+    const hit = isPlayerCaught(playerBox);
+    if (hit) {
+      gameState = 'caught';
+      triggeredZone = hit;
     }
   }
 }
@@ -183,7 +192,9 @@ function render() {
 
   drawHud(ctx, hud, VIRTUAL_WIDTH, Boolean(hiddenSource) && gameState === 'playing');
 
-  if (gameState === 'caught') {
+  if (gameState === 'paused') {
+    drawEndOverlay('PAUSED', '#facc15', 'Press P / Esc to resume  •  R to restart');
+  } else if (gameState === 'caught') {
     drawEndOverlay('CAUGHT!', '#ff5a5a', 'Press R / Enter / Space or click to restart');
   } else if (gameState === 'win') {
     drawEndOverlay('ESCAPED!', '#4ade80', 'Press Enter / Space or click for next car');
