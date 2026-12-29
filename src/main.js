@@ -4,6 +4,7 @@ import {
   updateCarriage,
   drawCarriage,
 } from './carriage.js';
+import { createPlayer, updatePlayer, drawPlayer } from './player.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -26,10 +27,12 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
+const player = createPlayer();
 let lastTime = 0;
 
 function update(dt) {
   updateCarriage(dt);
+  updatePlayer(player, dt);
 }
 
 function render() {
@@ -48,6 +51,7 @@ function render() {
   }
 
   drawCarriage(ctx);
+  drawPlayer(ctx, player);
 }
 
 function gameLoop(timestamp) {
